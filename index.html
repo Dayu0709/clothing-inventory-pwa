@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>正忠服飾系統 - 吃飯、茶尋與學校盤點整合版</title>
+
+  <!-- PWA & iOS / Android Meta -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="正忠服飾" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 45%, #f5f3ff 100%);
+      background-attachment: fixed;
+    }
+    @keyframes orbFloat {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(18px, -14px) scale(1.06); }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes toastPop {
+      from { opacity: 0; transform: translate(-50%, 14px) scale(0.95); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    @keyframes kpiPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    .ambient-orb {
+      position: fixed;
+      border-radius: 9999px;
+      filter: blur(72px);
+      opacity: 0.42;
+      pointer-events: none;
+      z-index: 0;
+      animation: orbFloat 14s ease-in-out infinite;
+    }
+    .ambient-orb-2 {
+      animation-delay: -7s;
+      animation-duration: 18s;
+    }
+    .page-enter {
+      animation: fadeSlideUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .toast-enter {
+      animation: toastPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .kpi-pop {
+      animation: kpiPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .art-glass {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .art-card {
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .art-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 26px -10px rgba(37, 99, 235, 0.16);
+    }
+    .sheet-style-card {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+    }
+    .sheet-style-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 22px -10px rgba(249, 115, 22, 0.28);
+    }
+    .sheet-style-card:active, button:active {
+      transform: scale(0.98);
+    }
+    .active-tab {
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+      color: white !important;
+      box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.5);
+    }
+    .active-tab i {
+      transform: scale(1.1);
+      transition: transform 0.2s ease;
+    }
+    .scrollbar-none::-webkit-scrollbar { display: none; }
+    .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+    .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+    button, a, input, select, textarea { touch-action: manipulation; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+    .safe-pt { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    .safe-pb { padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
+    .safe-toast { bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+    @media (max-width: 767px) {
+      input:not(.matrix-qty-input), select, textarea {
+        font-size: 16px !important;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+    .matrix-qty-input {
+      width: 48px;
+      height: 34px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      background: #f8fafc;
+      transition: transform 0.15s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .matrix-qty-input.nonzero {
+      border-color: #4f46e5;
+      background: #eef2ff;
+      color: #4338ca;
+      box-shadow: 0 2px 8px -2px rgba(79, 70, 229, 0.25);
+    }
+    .matrix-qty-input:focus {
+      outline: 2px solid #4f46e5;
+      background: #ffffff;
+      transform: scale(1.04);
+    }
+    @media print {
+      body * { visibility: hidden !important; }
+      #printableSheet, #printableSheet * { visibility: visible !important; }
+      #printableSheet {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        border: 2px solid #000 !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans text-slate-800 relative selection:bg-indigo-100 selection:text-indigo-800">
+  <!-- 柔和藝術氛圍光暈背景（不影響列印與觸控） -->
+  <div class="ambient-orb w-80 h-80 bg-blue-300/50 -top-24 -left-20 no-print" aria-hidden="true"></div>
+  <div class="ambient-orb ambient-orb-2 w-96 h-96 bg-indigo-300/40 bottom-0 -right-24 no-print" aria-hidden="true"></div>
+
+  <!-- 登入頁面 -->
+  <div id="login-page" class="relative z-10 flex items-center justify-center min-h-screen px-4">
+    <div class="art-glass p-8 rounded-3xl shadow-2xl shadow-blue-900/10 max-w-md w-full border border-white/80 page-enter">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white text-3xl mb-4 shadow-lg shadow-blue-500/30">
+          <i class="fa-solid fa-shirt"></i>
+        </div>
+        <h1 class="text-3xl font-extrabold text-slate-800 tracking-wider">正忠服飾系統</h1>
+        <p class="text-slate-500 mt-2">工作排班、衣服盤點與日常小助手</p>
+        <span class="inline-block mt-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-3 py-1 rounded-full">
+          本機儲存測試版（免連線即可使用）
+        </span>
+      </div>
+
+      <div class="space-y-5">
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-2">
+            <i class="fa-solid fa-user mr-2 text-blue-500"></i>姓名 / 員編
+          </label>
+          <input type="text" id="username" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition" placeholder="例如：阿明" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-2">
+            <i class="fa-solid fa-id-card mr-2 text-blue-500"></i>負責身分
+          </label>
+          <select id="role" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition bg-white font-semibold">
+            <option value="各校負責人">1. 各校負責人</option>
+            <option value="工讀生">2. 工讀生</option>
+            <option value="網站維護員">3. 網站維護員</option>
+          </select>
+        </div>
+
+        <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-500/20 transition-all duration-200 mt-2">
+          登入系統 <i class="fa-solid fa-arrow-right ml-2"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主系統 -->
+  <div id="main-system" class="relative z-10 hidden min-h-screen flex flex-col">
+    <header class="art-glass border-b border-slate-200/80 px-4 sm:px-6 py-3 sm:py-4 safe-pt flex flex-col sm:flex-row justify-between items-center gap-3 sticky top-0 z-30 shadow-sm">
+      <div class="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
+        <span class="text-xl sm:text-2xl font-black text-blue-600 tracking-wider"><i class="fa-solid fa-shirt mr-2"></i>正忠服飾 ZZ</span>
+        <span class="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full text-xs font-bold border border-blue-200">內部管理系統</span>
+        <span id="networkStatusBadge" class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full text-[11px] font-bold">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>離線可用</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2.5 sm:gap-4">
+        <button id="btnInstallPwa" type="button" hidden class="hidden bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5" aria-label="安裝 App 到主畫面">
+          <i class="fa-solid fa-download"></i><span>安裝 App</span>
+        </button>
+        <div class="text-right">
+          <p class="text-xs text-slate-500">目前登入（本機模式）</p>
+          <p class="font-bold text-slate-800 text-sm"><span id="display-user"></span> (<span id="display-role"></span>)</p>
+        </div>
+        <button onclick="logout()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 sm:px-4 py-2 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition">
+          <i class="fa-solid fa-right-from-bracket mr-1"></i>登出
+        </button>
+      </div>
+    </header>
+
+    <div class="flex-grow flex flex-col md:flex-row">
+      <aside aria-label="主功能導覽" class="w-full md:w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950 text-slate-300 p-2.5 sm:p-4 gap-2 flex flex-row md:flex-col overflow-x-auto md:overflow-x-visible scrollbar-none shadow-lg">
+        <button onclick="switchTab('inventory')" id="btn-inventory" class="flex-1 md:flex-none flex items-center justify-center md:justify-start gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold transition text-xs sm:text-sm whitespace-nowrap active-tab">
+          <i class="fa-solid fa-boxes-stacked text-base"></i> <span>1. 分校盤點表格</span>
+        </button>
+        <button onclick="switchTab('stocktake')" id="btn-stocktake" class="flex-1 md:flex-none flex items-center justify-center md:justify-start gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold transition text-xs sm:text-sm whitespace-nowrap">
+          <i class="fa-solid fa-clipboard-check text-base"></i> <span>2. 盤點歷程日誌</span>
+        </button>
+        <button onclick="switchTab('meal')" id="btn-meal" class="flex-1 md:flex-none flex items-center justify-center md:justify-start gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold transition text-xs sm:text-sm whitespace-nowrap">
+          <i class="fa-solid fa-utensils text-base"></i> <span>3. 吃飯助手</span>
+        </button>
+        <button onclick="switchTab('drinks')" id="btn-drinks" class="flex-1 md:flex-none flex items-center justify-center md:justify-start gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold transition text-xs sm:text-sm whitespace-nowrap">
+          <i class="fa-solid fa-mug-hot text-base"></i> <span>4. 茶尋飲料揪團</span>
+        </button>
+        <button onclick="switchTab('calendar')" id="btn-calendar" class="flex-1 md:flex-none flex items-center justify-center md:justify-start gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-xl font-bold transition text-xs sm:text-sm whitespace-nowrap">
+          <i class="fa-solid fa-calendar-days text-base"></i> <span>5. 行事曆</span>
+        </button>
+      </aside>
+
+      <main class="flex-grow p-3 sm:p-6 safe-pb overflow-x-hidden">
+        <!-- 1. 分校盤點表格頁面（仿紙本學校貨品盤點表 4 種樣式） -->
+        <section id="page-inventory" class="space-y-4">
+          <!-- 頂部學校選擇 + 4 KPI 統計卡片 -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+              <div>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2">
+                  <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-600 text-white text-sm"><i class="fa-solid fa-table-cells"></i></span>
+                  學校貨品盤點表
+                </h2>
+                <p class="text-xs text-slate-500 mt-1">先選擇學校與盤點表樣式，即可直接在紙本表格內點擊格子修改數量、列印 A4 或匯出 Excel。</p>
+              </div>
+              <div class="flex flex-wrap items-end gap-2 w-full lg:w-auto">
+                <div class="flex-1 sm:w-64 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                  <label class="block text-[11px] font-bold text-amber-800 mb-1"><i class="fa-solid fa-school mr-1"></i> 選擇盤點學校</label>
+                  <select id="inv-school-select" class="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg bg-white text-sm font-bold text-slate-800 outline-none"></select>
+                </div>
+                <button id="btnAddCustomSchool" type="button" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3.5 py-3 rounded-xl whitespace-nowrap">
+                  ＋ 自訂學校
+                </button>
+              </div>
+            </div>
+
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="art-card bg-slate-50/90 border border-slate-200 p-3 rounded-xl">
+                <div class="text-[11px] text-slate-500 font-semibold">該校款式數</div>
+                <div id="inv-total-styles" class="text-xl font-extrabold text-slate-800 mt-0.5">0 款</div>
+              </div>
+              <div class="art-card bg-emerald-50/90 border border-emerald-200 p-3 rounded-xl">
+                <div class="text-[11px] text-emerald-700 font-semibold">該校盤點總件數</div>
+                <div id="inv-total-qty" class="text-xl font-extrabold text-emerald-600 mt-0.5">0 件</div>
+              </div>
+              <div class="art-card bg-indigo-50/90 border border-indigo-200 p-3 rounded-xl">
+                <div class="text-[11px] text-indigo-700 font-semibold">尺寸規格涵蓋</div>
+                <div id="inv-total-sizes" class="text-xl font-extrabold text-indigo-600 mt-0.5">0 種</div>
+              </div>
+              <div class="art-card bg-slate-50/90 border border-slate-200 p-3 rounded-xl">
+                <div class="text-[11px] text-slate-500 font-semibold">全校合計總件數</div>
+                <div id="inv-grand-qty" class="text-xl font-extrabold text-slate-700 mt-0.5">0 件</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 學校貨品盤點表格式選取 (2x2) -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-extrabold text-slate-700"><i class="fa-solid fa-layer-group text-orange-500 mr-1.5"></i>學校貨品盤點表格式選取</h3>
+              <span class="text-[11px] text-slate-400">點選切換上衣直欄或長褲矩陣</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <button type="button" id="btnSheetStyle1" onclick="setSheetStyle(1)" class="sheet-style-card text-left p-3 rounded-xl border-2 border-orange-500 bg-orange-50/40 transition">
+                <div class="text-xs font-extrabold text-slate-800">樣式一：款式直欄盤點表</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">上衣 / 外套 / 運動服並排直欄（尺寸｜數量）</div>
+              </button>
+              <button type="button" id="btnSheetStyle2" onclick="setSheetStyle(2)" class="sheet-style-card text-left p-3 rounded-xl border border-slate-200 hover:border-orange-300 bg-white transition">
+                <div class="text-xs font-extrabold text-slate-800">樣式二：長褲單碼矩陣表</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">腰圍 24～54 單碼 × 褲長 36～46</div>
+              </button>
+              <button type="button" id="btnSheetStyle3" onclick="setSheetStyle(3)" class="sheet-style-card text-left p-3 rounded-xl border border-slate-200 hover:border-orange-300 bg-white transition">
+                <div class="text-xs font-extrabold text-slate-800">樣式三：長褲雙碼區間矩陣表</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">腰圍 20-21～51-52 × 褲長 36～44</div>
+              </button>
+              <button type="button" id="btnSheetStyle4" onclick="setSheetStyle(4)" class="sheet-style-card text-left p-3 rounded-xl border border-slate-200 hover:border-orange-300 bg-white transition">
+                <div class="text-xs font-extrabold text-slate-800">樣式四：長褲腰圍空白矩陣表</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">自訂腰圍欄位 × 自訂褲長手寫/填寫</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- 工具列 + 暖黃色表頭資訊編輯列 + 紙本黑框盤點單 -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+            <!-- 工具列 -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="sheetStyleStatus" class="text-xs font-extrabold text-orange-700 bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-lg">樣式一：款式直欄盤點表</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btnExportXlsxCurrent" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+                  <i class="fa-solid fa-file-excel mr-1"></i>匯出本校 Excel
+                </button>
+                <button id="btnExportXlsxAll" type="button" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+                  匯出全校總表
+                </button>
+                <div class="inline-flex bg-slate-100 border rounded-lg p-0.5">
+                  <button id="btnPrintLandscape" type="button" onclick="setPrintOrientation('landscape')" class="px-2 py-1 text-[11px] font-bold rounded bg-orange-500 text-white">A4 橫向</button>
+                  <button id="btnPrintPortrait" type="button" onclick="setPrintOrientation('portrait')" class="px-2 py-1 text-[11px] font-bold rounded text-slate-600">A4 直向</button>
+                </div>
+                <button id="btnPrintSheet" type="button" onclick="printInventorySheet()" class="bg-slate-900 hover:bg-black text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+                  <i class="fa-solid fa-print mr-1"></i>列印 / 存為 PDF
+                </button>
+                <button id="btnZeroSchoolQty" type="button" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold px-2.5 py-1.5 rounded-lg">
+                  本校歸零
+                </button>
+              </div>
+            </div>
+
+            <!-- 暖黃色表頭資訊編輯列 -->
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end">
+              <div>
+                <label class="block text-[11px] font-bold text-amber-900 mb-1">學校 / 校名</label>
+                <input id="sheetSchoolInput" type="text" readonly class="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs font-bold bg-white text-slate-800" />
+              </div>
+              <div id="sheetProductWrap">
+                <label class="block text-[11px] font-bold text-amber-900 mb-1">品名（點選或輸入）</label>
+                <input id="sheetProductInput" list="schoolProductSuggestions" type="text" placeholder="例如：男夏褲" class="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs font-bold bg-white text-slate-800" />
+                <datalist id="schoolProductSuggestions"></datalist>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-amber-900 mb-1">日期</label>
+                <input id="sheetDateInput" type="text" class="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs font-bold bg-white text-slate-800" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-amber-900 mb-1">進價 ($/件)</label>
+                <input id="sheetPriceInput" type="number" min="0" placeholder="選填" class="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs font-bold bg-white text-slate-800" />
+              </div>
+              <div class="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-end">
+                <span class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-full">目前總件數：<span id="sheetTotalBadge">0</span> 件</span>
+              </div>
+            </div>
+
+            <!-- 樣式一專用：免彈窗快速新增款式列 -->
+            <form id="quickAddForm" class="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+              <input id="qaName" type="text" required placeholder="新增款式（例：運短衫(褐)）" class="col-span-2 sm:col-span-2 px-3 py-1.5 border rounded-lg text-xs bg-white" />
+              <select id="qaCategory" class="px-2.5 py-1.5 border rounded-lg text-xs bg-white">
+                <option value="上衣">上衣</option>
+                <option value="褲子">褲子</option>
+                <option value="外套">外套</option>
+                <option value="洋裝">洋裝</option>
+                <option value="裙子">裙子</option>
+                <option value="配件">配件</option>
+                <option value="其他">其他</option>
+              </select>
+              <input id="qaColor" type="text" placeholder="顏色（選填）" class="px-3 py-1.5 border rounded-lg text-xs bg-white" />
+              <input id="invSearchInput" type="search" placeholder="搜尋款式..." class="px-3 py-1.5 border rounded-lg text-xs bg-white" />
+              <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg transition">
+                ＋ 新增款式
+              </button>
+            </form>
+
+            <!-- 經典紙本黑框：學校貨品盤點表 -->
+            <div id="printableSheet" class="border-2 border-slate-900 rounded-sm bg-white p-3 sm:p-5 space-y-3">
+              <div class="flex items-start justify-between border-b-2 border-slate-900 pb-2">
+                <div class="w-24"></div>
+                <h3 class="text-lg sm:text-xl font-black tracking-[0.25em] text-slate-900 text-center">學 校 貨 品 盤 點 表</h3>
+                <div class="text-xs font-bold text-slate-700 whitespace-nowrap">NO. ________</div>
+              </div>
+              <div class="flex flex-wrap justify-between gap-3 text-xs font-bold text-slate-800 pb-1">
+                <span>校名：<span id="paperSchool" class="underline decoration-slate-400 px-1"></span></span>
+                <span id="paperProductWrap">品名：<span id="paperProduct" class="underline decoration-slate-400 px-1"></span></span>
+                <span>日期：<span id="paperDate" class="underline decoration-slate-400 px-1"></span></span>
+              </div>
+
+              <!-- 樣式一：並排直欄盤點表 -->
+              <div id="verticalBoardView" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+              <!-- 樣式二 / 三 / 四：長褲矩陣表 -->
+              <div id="pantsMatrixWrap" class="hidden overflow-x-auto">
+                <table id="pantsMatrixTable" class="w-full border-collapse border border-slate-900 text-xs"></table>
+              </div>
+
+              <!-- 紙本底部合計與簽核欄 -->
+              <div class="border-t-2 border-slate-900 pt-2.5 grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs font-bold text-slate-800 items-center">
+                <div>總件數：<span id="paperTotalQty" class="text-sm font-black text-emerald-700">0</span> 件</div>
+                <div>進價：<span id="paperUnitPrice">-</span></div>
+                <div>合計：<span id="paperTotalAmount">-</span></div>
+                <div class="col-span-2 sm:col-span-1 text-[11px] text-slate-500 font-normal">備註：可直接點選格子修改數量</div>
+                <div>主管簽核：________</div>
+                <div>盤點人：<span id="paperCounter"></span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 現場盤點歷程日誌 -->
+        <section id="page-stocktake" class="hidden space-y-6">
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-center mb-4">
+              <div>
+                <h2 class="text-xl font-bold text-slate-800"><i class="fa-solid fa-clipboard-check mr-2 text-blue-500"></i>現場盤點歷程日誌</h2>
+                <p class="text-xs text-slate-500 mt-1">在「分校盤點表格」修改任何尺寸數量時，系統會自動記錄時間、學校、款式與盤點人員。</p>
+              </div>
+              <button id="btnClearLogs" type="button" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-2 rounded-xl font-bold border">清空日誌</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse">
+                <thead class="bg-slate-50">
+                  <tr>
+                    <th class="border-b px-4 py-2 text-left text-xs font-bold text-slate-600">登記時間</th>
+                    <th class="border-b px-4 py-2 text-left text-xs font-bold text-slate-600">所屬學校</th>
+                    <th class="border-b px-4 py-2 text-left text-xs font-bold text-slate-600">款式 / 顏色</th>
+                    <th class="border-b px-4 py-2 text-left text-xs font-bold text-slate-600">尺寸</th>
+                    <th class="border-b px-4 py-2 text-center text-xs font-bold text-slate-600">更新後數量</th>
+                    <th class="border-b px-4 py-2 text-left text-xs font-bold text-slate-600">盤點人員</th>
+                  </tr>
+                </thead>
+                <tbody id="stocktake-log-body" class="divide-y text-xs text-slate-700"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 吃飯助手頁面 -->
+        <section id="page-meal" class="hidden space-y-6">
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-center mb-4">
+              <h2 class="text-xl font-bold text-slate-800"><i class="fa-solid fa-folder-plus mr-2 text-amber-500"></i>餐廳與菜單配置庫</h2>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl mb-4 border border-slate-200">
+              <div class="p-3 bg-white rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between">
+                <label class="block text-xs font-bold text-slate-500 mb-2">步驟 1：建立新餐廳/店家</label>
+                <div class="space-y-2">
+                  <input type="text" id="new-store-name" class="w-full px-3 py-1.5 border rounded-lg text-sm bg-slate-50" placeholder="例如：正忠排骨飯" />
+                  <input type="text" id="new-store-phone" class="w-full px-3 py-1.5 border rounded-lg text-sm bg-slate-50" placeholder="店家電話 (例：04-26562222)" />
+                  <button onclick="createNewStore()" class="w-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-2 rounded-lg transition">新增餐廳</button>
+                </div>
+              </div>
+              <div class="md:col-span-2 p-3 bg-white rounded-lg border border-slate-200 shadow-sm space-y-3">
+                <label class="block text-xs font-bold text-slate-500">步驟 2：為【<span id="editing-store-label" class="text-blue-600 font-extrabold">請選擇餐廳</span>】配置細節</label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input type="text" id="new-item-name" class="px-3 py-1.5 border rounded-lg text-sm bg-slate-50 sm:col-span-2" placeholder="餐點名稱" />
+                  <div class="flex gap-1">
+                    <input type="number" id="new-item-price" class="w-full px-3 py-1.5 border rounded-lg text-sm bg-slate-50" placeholder="金額" />
+                    <button onclick="createNewMenuItem()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-2 rounded-lg whitespace-nowrap transition">加到菜單</button>
+                  </div>
+                </div>
+                <div class="border-t pt-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1"><i class="fa-solid fa-image text-blue-500"></i> 上傳菜單/餐點照片 (每家餐廳限2張)</label>
+                    <input type="file" id="store-image-file" accept="image/*" class="text-xs block w-full text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer" />
+                    <button onclick="uploadStoreImage()" class="mt-2 bg-slate-700 hover:bg-slate-800 text-white text-[10px] font-bold py-1 px-3 rounded transition">上傳選定照片</button>
+                  </div>
+                  <div id="store-images-preview" class="flex gap-2 items-center overflow-x-auto scrollbar-none"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-center mb-4">
+              <h3 class="text-xl font-bold text-slate-800"><i class="fa-solid fa-pizza-slice mr-2 text-blue-500"></i>今日吃飯揪團登記處</h3>
+              <span id="selected-store-phone-display" class="text-sm font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-lg border hidden"></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6 bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">1. 選擇要點的餐廳</label>
+                <select id="meal-store-dropdown" class="w-full px-3 py-2 border rounded-lg bg-white text-sm font-semibold" onchange="onStoreDropdownChange()"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">2. 選擇或輸入餐點</label>
+                <div class="relative">
+                  <input type="text" id="meal-item-input" class="w-full px-3 py-2 border rounded-lg bg-white text-sm" placeholder="請輸入或從右側選單選擇" />
+                  <select id="meal-item-dropdown" class="absolute right-2 top-2 bg-slate-100 border rounded text-xs px-1 cursor-pointer" onchange="onMealItemChange()">
+                    <option value="">快速選擇...</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">3. 確認金額</label>
+                <input type="number" id="meal-price-field" class="w-full px-3 py-2 border rounded-lg bg-white text-sm font-bold text-blue-600" placeholder="0" />
+              </div>
+              <div class="flex gap-2">
+                <div class="flex-1">
+                  <label class="block text-xs font-bold text-slate-600 mb-1">4. 登記人</label>
+                  <input type="text" id="meal-register-user" class="w-full px-3 py-2 border rounded-lg bg-slate-100 text-slate-700 font-extrabold text-sm" readonly />
+                </div>
+                <div class="flex items-end">
+                  <button onclick="registerMeal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2 rounded-lg text-sm h-10 shadow-md transition">登記</button>
+                </div>
+              </div>
+            </div>
+            <div id="meal-store-images-display" class="mb-4 flex flex-wrap gap-4 hidden"></div>
+            <div class="flex flex-wrap items-center gap-2 mb-6">
+              <button onclick="shareInviteToLine()" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-sm transition-all inline-flex items-center gap-2">
+                <i class="fa-brands fa-line text-lg"></i> 發起 LINE 揪團邀請
+              </button>
+              <button onclick="shareSummaryToLine()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-sm transition-all inline-flex items-center gap-2">
+                <i class="fa-brands fa-line text-lg text-emerald-400"></i> 發送 LINE 訂單匯整報表
+              </button>
+              <button onclick="clearAllMeals()" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 py-2.5 rounded-xl ml-auto font-bold">清空點餐</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse">
+                <thead class="bg-slate-50">
+                  <tr>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">登記人</th>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">訂購店家</th>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">餐點明細</th>
+                    <th class="border-b px-4 py-2.5 text-right text-sm font-bold text-slate-600">價格</th>
+                  </tr>
+                </thead>
+                <tbody id="meal-table-body" class="divide-y text-sm text-slate-700"></tbody>
+              </table>
+            </div>
+            <div class="mt-4 flex justify-between items-center bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <span class="text-sm text-slate-500">共 <span id="meal-total-qty" class="font-bold text-slate-800">0</span> 人登記</span>
+              <span class="text-lg font-bold text-slate-800">總金額：<span class="text-xl text-blue-600" id="meal-total-sum">$0</span> 元</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. 茶尋飲料頁面 -->
+        <section id="page-drinks" class="hidden space-y-6">
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-center mb-4">
+              <h2 class="text-xl font-bold text-slate-800"><i class="fa-solid fa-folder-plus mr-2 text-teal-500"></i>飲料品牌與菜單配置庫</h2>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl mb-4 border border-slate-200">
+              <div class="p-3 bg-white rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between">
+                <label class="block text-xs font-bold text-slate-500 mb-2">步驟 1：建立新品牌門市</label>
+                <div class="space-y-2">
+                  <input type="text" id="new-drink-brand-name" class="w-full px-3 py-1.5 border rounded-lg text-sm bg-slate-50" placeholder="例如：麻古茶坊" />
+                  <select id="new-drink-brand-tag" class="w-full px-3 py-1.5 border rounded-lg text-sm bg-white font-semibold">
+                    <option value="純茶推薦">純茶推薦</option>
+                    <option value="果茶與特調">果茶與特調</option>
+                    <option value="濃醇鮮奶">濃醇鮮奶</option>
+                  </select>
+                  <button onclick="createNewDrinkBrand()" class="w-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-2 rounded-lg transition">新增品牌</button>
+                </div>
+              </div>
+              <div class="md:col-span-2 p-3 bg-white rounded-lg border border-slate-200 shadow-sm">
+                <label class="block text-xs font-bold text-slate-500 mb-2">步驟 2：為【<span id="editing-drink-brand-label" class="text-teal-600 font-extrabold">請選擇品牌</span>】新增品項</label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input type="text" id="new-drink-item-name" class="px-3 py-1.5 border rounded-lg text-sm bg-slate-50 sm:col-span-2" placeholder="飲料名稱" />
+                  <div class="flex gap-1">
+                    <input type="number" id="new-drink-item-price" class="w-full px-3 py-1.5 border rounded-lg text-sm bg-slate-50" placeholder="金額" />
+                    <button onclick="createNewDrinkMenuItem()" class="bg-teal-500 hover:bg-teal-600 text-white text-xs font-bold px-3 py-2 rounded-lg whitespace-nowrap transition">加到菜單</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-4 border-b pb-4">
+              <div>
+                <label class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-compass text-teal-500"></i> 茶尋 App 門市探索
+                </label>
+                <p class="text-xs text-slate-500 mt-1">分類標籤速查、菜單快取及團體點餐</p>
+              </div>
+              <div id="brand-tags" class="flex flex-wrap gap-1.5">
+                <button onclick="filterDrinkBrands('全部')" class="px-3 py-1 text-xs font-bold rounded-full bg-teal-500 text-white shadow-sm">全部</button>
+                <button onclick="filterDrinkBrands('純茶推薦')" class="px-3 py-1 text-xs font-bold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">純茶推薦</button>
+                <button onclick="filterDrinkBrands('果茶與特調')" class="px-3 py-1 text-xs font-bold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">果茶與特調</button>
+                <button onclick="filterDrinkBrands('濃醇鮮奶')" class="px-3 py-1 text-xs font-bold rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">濃醇鮮奶</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div class="relative flex-1 min-w-[220px] max-w-md">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3.5 text-slate-400 text-sm"></i>
+                <input type="text" id="search-brand-input" onkeyup="searchDrinkBrands()" class="w-full pl-9 pr-4 py-2.5 border rounded-xl text-sm bg-slate-50 focus:ring-2 focus:ring-teal-400 outline-none" placeholder="搜尋飲料品牌（如：50嵐、得正、一沐日...）" />
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="spinDrinkWheel()" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-sm transition inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-dice"></i> 🎲 隨機轉盤（今天喝什麼）
+                </button>
+                <button onclick="openNearbyDrinkMap()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2.5 rounded-xl border transition">
+                  📍 附近門市地圖
+                </button>
+                <button onclick="openDrinkMenuSearch()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2.5 rounded-xl border transition">
+                  📋 查官方菜單
+                </button>
+              </div>
+            </div>
+            <div id="brand-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div class="flex justify-between items-center">
+              <h3 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-square-plus text-teal-500 mr-2"></i>調製飲料明細</h3>
+              <div class="text-xs text-slate-400">目前選擇品牌：<span id="active-brand-label" class="text-teal-600 font-extrabold text-sm">請點擊上方品牌</span></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-500 mb-1">飲品選擇</label>
+                <select id="drink-menu-select" class="w-full px-3 py-2 border rounded-lg bg-white text-sm" onchange="onDrinkMenuSelectChange()">
+                  <option value="">-- 請先點選上方品牌卡片 --</option>
+                </select>
+                <input type="text" id="drink-custom-name" class="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50 mt-2 hidden" placeholder="請填寫自訂特殊飲品名稱" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">大小杯</label>
+                <input type="hidden" id="drink-size" value="L" />
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" id="btn-size-L" onclick="setDrinkSize('L')" class="py-2 rounded-lg text-xs font-bold border bg-teal-600 text-white border-teal-600 transition">大杯 L</button>
+                  <button type="button" id="btn-size-M" onclick="setDrinkSize('M')" class="py-2 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 transition">中杯 M</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">定價明細</label>
+                <input type="number" id="drink-price-field" class="w-full px-3 py-2 border rounded-lg bg-slate-50 text-teal-600 font-bold text-sm" placeholder="金額" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">甜度</label>
+                <select id="drink-sweet" class="w-full px-3 py-2 border rounded-lg bg-white text-sm">
+                  <option value="無糖 (0分)">無糖 (0分)</option>
+                  <option value="微糖 (3分)">微糖 (3分)</option>
+                  <option value="半糖 (5分)">半糖 (5分)</option>
+                  <option value="少糖 (7分)">少糖 (7分)</option>
+                  <option value="正常糖">正常糖</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">溫度冰塊</label>
+                <select id="drink-ice" class="w-full px-3 py-2 border rounded-lg bg-white text-sm">
+                  <option value="去冰">去冰</option>
+                  <option value="微冰">微冰</option>
+                  <option value="少冰">少冰</option>
+                  <option value="正常冰">正常冰</option>
+                  <option value="熱飲">熱飲</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">加料 / 備註</label>
+                <div class="flex gap-2">
+                  <input type="text" id="drink-custom-remark" class="w-full px-3 py-2 border rounded-lg text-sm bg-slate-50" placeholder="例如：加珍珠" />
+                  <button onclick="saveDrinkFavorite()" title="存為黃金比例" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold px-3 py-2 rounded-lg text-sm whitespace-nowrap">❤️</button>
+                  <button onclick="addDrinkToGroup()" class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-4 py-2 rounded-lg text-sm whitespace-nowrap">加入</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 我的黃金比例收藏 -->
+            <div class="border-t pt-4">
+              <div class="text-xs font-bold text-slate-500 mb-2"><i class="fa-solid fa-heart text-rose-500 mr-1"></i> 我的茶尋黃金比例筆記本（點一下直接帶入）</div>
+              <div id="favorite-drinks-grid" class="flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+              <h3 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-list-check text-teal-600 mr-2"></i>今日下午茶手搖團體清單</h3>
+              <div class="flex gap-2 w-full sm:w-auto">
+                <button onclick="shareDrinkGroupToLine()" class="flex-1 sm:flex-none bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition inline-flex items-center justify-center gap-2">
+                  <i class="fa-brands fa-line text-base"></i> LINE 一鍵送出飲料統計報表
+                </button>
+                <button onclick="clearDrinkOrders()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-2 rounded-xl font-bold border">清空</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse">
+                <thead class="bg-slate-50">
+                  <tr>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">填報人</th>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">品牌門市</th>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">飲料品項</th>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">客製化規格</th>
+                    <th class="border-b px-4 py-2.5 text-left text-sm font-bold text-slate-600">加料/備註</th>
+                    <th class="border-b px-4 py-2.5 text-right text-sm font-bold text-slate-600">小計金額</th>
+                  </tr>
+                </thead>
+                <tbody id="drink-table-body" class="divide-y text-sm text-slate-700"></tbody>
+              </table>
+            </div>
+            <div class="mt-4 flex justify-between items-center bg-slate-50 p-4 rounded-xl border">
+              <span class="text-xs text-slate-500 font-medium">統計：目前共登記 <span id="drink-total-qty" class="font-bold text-slate-800">0</span> 杯</span>
+              <span class="text-base font-bold text-slate-800">應付總金額：<span class="text-lg text-teal-600" id="drink-total-sum">$0</span> 元</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. 行事曆頁面 -->
+        <section id="page-calendar" class="hidden space-y-6">
+          <div id="calendar-detail-panel" class="bg-gradient-to-r from-purple-500 to-indigo-600 text-white p-4 rounded-2xl shadow-md space-y-2">
+            <div class="flex justify-between items-center border-b border-white/20 pb-2">
+              <h3 class="font-extrabold text-base flex items-center gap-2"><i class="fa-solid fa-circle-info"></i> <span id="detail-panel-date">請點擊下方日期查看詳情</span></h3>
+              <span class="bg-white/20 text-xs px-2.5 py-0.5 rounded-full font-bold">當日明細</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm pt-1">
+              <div>
+                <p class="text-xs text-purple-100 font-bold flex items-center gap-1"><i class="fa-solid fa-user-clock"></i> 今日排班人員：</p>
+                <div id="detail-panel-shifts" class="mt-1 font-semibold bg-white/10 p-2 rounded-xl min-h-[32px]">點選下方格子載入...</div>
+              </div>
+              <div>
+                <p class="text-xs text-purple-100 font-bold flex items-center gap-1"><i class="fa-solid fa-pen-to-square"></i> 日常記事/備忘錄：</p>
+                <div id="detail-panel-notes" class="mt-1 bg-white/10 p-2 rounded-xl min-h-[32px] whitespace-pre-line">點選下方格子載入...</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+              <div>
+                <h2 class="text-2xl font-bold text-slate-800"><i class="fa-solid fa-calendar-days mr-2 text-purple-500"></i>排班與智慧備忘行事曆</h2>
+                <p class="text-xs text-slate-400 mt-1">點擊日期即可自由新增【排班人員】或【紀錄事件】。</p>
+              </div>
+              <div class="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border w-full sm:w-auto justify-between">
+                <button onclick="changeMonth(-1)" class="px-3 py-1.5 bg-white rounded-lg shadow-sm hover:bg-slate-50 text-xs font-bold transition"><i class="fa-solid fa-chevron-left"></i> 上個月</button>
+                <span id="calendar-title-text" class="text-sm font-extrabold text-slate-700 px-3 min-w-[100px] text-center"></span>
+                <button onclick="changeMonth(1)" class="px-3 py-1.5 bg-white rounded-lg shadow-sm hover:bg-slate-50 text-xs font-bold transition">下個月 <i class="fa-solid fa-chevron-right"></i></button>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 sm:gap-2 bg-slate-50 p-2 rounded-xl border text-center">
+              <div class="py-2 text-xs font-bold text-rose-500">日</div>
+              <div class="py-2 text-xs font-bold text-slate-400">一</div>
+              <div class="py-2 text-xs font-bold text-slate-400">二</div>
+              <div class="py-2 text-xs font-bold text-slate-400">三</div>
+              <div class="py-2 text-xs font-bold text-slate-400">四</div>
+              <div class="py-2 text-xs font-bold text-slate-400">五</div>
+              <div class="py-2 text-xs font-bold text-emerald-600">六</div>
+              <div id="calendar-cells-container" class="contents"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" role="status" aria-live="polite" class="fixed safe-toast left-1/2 -translate-x-1/2 bg-slate-900/95 backdrop-blur text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-full shadow-xl hidden z-50 max-w-[90vw] text-center"></div>
+
+  <script type="module" src="./js/portal.js"></script>
+</body>
+</html>
